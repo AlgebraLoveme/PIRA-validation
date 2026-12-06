@@ -1,0 +1,48 @@
+name: PIRA native snapshot tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  team:
+    if: github.event.repository.id == 1448640591
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify snapshot and host prerequisites
+        run: |
+          sha256sum --strict --quiet --check SOURCE_SHA256SUMS
+          python3 -c 'import pathlib,sys,tomllib; assert sys.version_info >= (3,11); assert not pathlib.Path("/tmp/.git").exists()'
+          rustc --version
+          python3 --version
+      - name: Build exact Team candidate
+        run: |
+          cargo build --locked --manifest-path tools/Cargo.toml -p pira_team -p pira_dec -p pira_ctx
+          test "$(tools/target/debug/pira_team --version)" = 'pira_team 0.11.0'
+      - name: Recheck environment-sensitive regressions and native communication
+        run: |
+          python3 -B - <<'PY_CI'
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          import subprocess,sys,tempfile
+          groups={
+              "workspace": ["test_dec_visibility","test_local_usability","test_team.TeamTests.test_injects_exact_technical_and_tool_guidance"],
+              "providers": ["test_native_auth","test_prerequisite_local","test_provider_config"],
+              "communication": ["test_communication","test_remote_client","test_remote_routing"],
+          }
+          entry="tools/crates/pira_team/tests/native_ci.py"
+          def run(item):
+              label, tests=item
+              proc=subprocess.run([sys.executable,"-B",entry,*tests],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+              return label,proc.returncode,proc.stdout
+          with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+              results=list(pool.map(run,groups.items()))
+          for label,exit_code,output in results:
+              print(f"::group::{label} (exit {exit_code})")
+              print(output,end="")
+              print("::endgroup::")
+          raise SystemExit(any(x[1] for x in results))
+          PY_CI
