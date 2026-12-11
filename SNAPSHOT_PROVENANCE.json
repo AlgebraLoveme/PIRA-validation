@@ -1,0 +1,12 @@
+{
+  "source_repository": "AlgebraLoveme/PIRA",
+  "source_sha": "c4a0d023cd275208030b3fe413fdaddb5d03dd9c",
+  "tested_tools": [
+    "pira_ctx",
+    "pira_dec",
+    "pira_nav",
+    "pira_svg_check",
+    "pira_team",
+    "pira_write_check"
+  ]
+}
